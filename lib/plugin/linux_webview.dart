@@ -11,6 +11,7 @@ class LinuxWebview extends StatefulWidget {
   final String? userAgent;
   final bool incognito;
   final List<WebViewUserScript> userScripts;
+  final List<JavaScriptChannelParams> javaScriptChannels;
   final ValueChanged<LinuxWebViewController>? onWebViewCreated;
   final ValueChanged<String>? onUrlChanged;
   final ValueChanged<double>? onProgress;
@@ -27,6 +28,7 @@ class LinuxWebview extends StatefulWidget {
     this.userAgent,
     this.incognito = false,
     this.userScripts = const [],
+    this.javaScriptChannels = const [],
     this.onWebViewCreated,
     this.onUrlChanged,
     this.onProgress,
@@ -103,6 +105,9 @@ class _LinuxWebviewState extends State<LinuxWebview> {
           },
         ),
       );
+      for (final channel in widget.javaScriptChannels) {
+        await controller.addJavaScriptChannel(channel);
+      }
       for (final script in widget.userScripts) {
         await controller.addUserScript(script);
       }

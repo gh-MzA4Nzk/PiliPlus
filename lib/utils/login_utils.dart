@@ -26,19 +26,19 @@ abstract final class LoginUtils {
       webViewEnvironment: webViewEnvironment,
     );
     return Future.wait(
-      cookies.map(
-        (cookie) => webManager.setCookie(
-          url: web.WebUri(
-            '${Platform.isWindows ? 'https://' : ''}${cookie.domain}',
-          ),
+      cookies.map((cookie) {
+        final domain = cookie.domain ?? 'www.bilibili.com';
+        final host = domain.startsWith('.') ? domain.substring(1) : domain;
+        return webManager.setCookie(
+          url: web.WebUri('https://$host/'),
           name: cookie.name,
           value: cookie.value,
           path: cookie.path ?? '/',
           domain: cookie.domain,
           isSecure: cookie.secure,
           isHttpOnly: cookie.httpOnly,
-        ),
-      ),
+        );
+      }),
     );
   }
 

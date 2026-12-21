@@ -41,6 +41,7 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/webview/bridge/bili_bridge_user_agent.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flex_seed_scheme/flex_seed_scheme.dart' show FlexSchemeVariant;
 import 'package:flutter/foundation.dart';
@@ -462,6 +463,19 @@ abstract final class Pref {
 
   static bool get openInBrowser =>
       _setting.get(SettingBoxKey.openInBrowser, defaultValue: false);
+
+  static bool get webViewAppContainer =>
+      _setting.get(SettingBoxKey.webViewAppContainer, defaultValue: false);
+
+  static BiliWebViewUaMode get webViewAppContainerUa {
+    final value = _setting.get(
+      SettingBoxKey.webViewAppContainerUa,
+      defaultValue: 0,
+    );
+    return value is int && value >= 0 && value < BiliWebViewUaMode.values.length
+        ? BiliWebViewUaMode.values[value]
+        : BiliWebViewUaMode.mobile;
+  }
 
   static bool get savedRcmdTip =>
       _setting.get(SettingBoxKey.savedRcmdTip, defaultValue: true);
