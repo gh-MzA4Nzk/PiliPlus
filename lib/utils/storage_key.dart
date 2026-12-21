@@ -95,6 +95,8 @@ abstract final class SettingBoxKey {
       banWordForZone = 'banWordForZone',
       savedRcmdTip = 'savedRcmdTip',
       openInBrowser = 'openInBrowser',
+      webViewAppContainer = 'webViewAppContainer',
+      webViewAppContainerUa = 'webViewAppContainerUa',
       refreshDisplacement = 'refreshDisplacement',
       showHotRcmd = 'showHotRcmd',
       audioNormalization = 'audioNormalization',

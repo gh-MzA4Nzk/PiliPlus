@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io' show Platform;
 
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart'
@@ -14,7 +15,16 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/linux_cookie_manager.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/webview/adapter/in_app_web_view_adapter.dart';
+import 'package:PiliPlus/webview/adapter/linux_web_view_adapter.dart';
+import 'package:PiliPlus/webview/adapter/web_view_adapter.dart';
+import 'package:PiliPlus/webview/bridge/bili_bridge.dart';
+import 'package:PiliPlus/webview/bridge/bili_bridge_registry.dart';
+import 'package:PiliPlus/webview/bridge/bili_bridge_user_agent.dart';
+import 'package:PiliPlus/webview/capabilities/ability/ability_capability.dart';
+import 'package:PiliPlus/webview/capabilities/global/global_capability.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -55,6 +65,8 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
 
   InAppWebViewController? _webViewController;
   LinuxWebViewController? _linuxController;
+  BiliBridge? _biliBridge;
+  WebViewAdapter? _biliAdapter;
 
   @override
   void initState() {
@@ -62,11 +74,36 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
     final parameters = Get.parameters;
     _currentUrl = (widget.url ?? parameters['url']!).http2https;
     _title = _currentUrl.obs;
-    userAgent = switch (parameters['uaType']) {
-      'pc' => BrowserUa.pc,
-      'mob' => BrowserUa.mob,
-      _ => BrowserUa.platform,
-    };
+    final uri = Uri.tryParse(_currentUrl);
+    final enableBiliBridge =
+        Pref.webViewAppContainer &&
+        parameters['uaType'] != 'pc' &&
+        uri != null &&
+        BiliBridge.supportsUrl(uri) &&
+        (Platform.isAndroid ||
+            Platform.isIOS ||
+            Platform.isMacOS ||
+            Platform.isWindows ||
+            Platform.isLinux);
+    if (enableBiliBridge) {
+      userAgent = BiliBridgeUserAgent.resolve(Pref.webViewAppContainerUa);
+      final WebViewAdapter adapter = Platform.isLinux
+          ? LinuxWebViewAdapter(channelName: BiliBridge.linuxChannelName)
+          : InAppWebViewAdapter(handlerName: BiliBridge.handlerName);
+      final registry = BiliBridgeRegistry();
+      AbilityCapability(adapter.loadUrl).register(registry);
+      const GlobalCapability().register(registry);
+      final bridge = BiliBridge(adapter: adapter, registry: registry);
+      adapter.messageHandler = bridge.handleMessage;
+      _biliAdapter = adapter;
+      _biliBridge = bridge;
+    } else {
+      userAgent = switch (parameters['uaType']) {
+        'pc' => BrowserUa.pc,
+        'mob' => BrowserUa.mob,
+        _ => BrowserUa.platform,
+      };
+    }
     if (Get.arguments case final Map map) {
       _inApp = map['inApp'] ?? false;
       _off = map['off'] ?? false;
@@ -77,9 +114,17 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
     }
   }
 
+  void _disposeBiliBridge() {
+    _biliBridge?.dispose();
+    _biliAdapter?.dispose();
+    _biliBridge = null;
+    _biliAdapter = null;
+  }
+
   @override
   void dispose() {
     if (Platform.isAndroid) routeObserver.unsubscribe(this);
+    _disposeBiliBridge();
     _linuxController = null;
     _webViewController = null;
     super.dispose();
@@ -88,6 +133,7 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
   bool _isPop = false;
   @override
   void didPop() {
+    _disposeBiliBridge();
     setState(() {
       _webViewController = null;
       _isPop = true;
@@ -208,6 +254,11 @@ class _WebviewPageState extends State<WebviewPage> with RouteAware {
         : '';
 
     return [
+      if (_biliBridge != null)
+        WebViewUserScript(
+          source: BiliBridge.shimScript,
+          forMainFrameOnly: true,
+        ),
       if (cookieJs.isNotEmpty)
         WebViewUserScript(source: cookieJs, forMainFrameOnly: false),
       if (_currentUrl.startsWith('https://www.bilibili.com/h5/note-app'))
@@ -252,6 +303,10 @@ document.addEventListener('click', function(e) {
   }
 
   Widget _buildLinuxView(BuildContext context) {
+    final adapter = _biliAdapter;
+    final javaScriptChannels = adapter is LinuxWebViewAdapter
+        ? <JavaScriptChannelParams>[adapter.channel]
+        : const <JavaScriptChannelParams>[];
     return Scaffold(
       appBar: widget.url != null
           ? null
@@ -277,8 +332,12 @@ document.addEventListener('click', function(e) {
         initialUrl: _currentUrl,
         userAgent: userAgent,
         userScripts: _getLinuxUserScripts(),
+        javaScriptChannels: javaScriptChannels,
         onWebViewCreated: (ctr) {
           _linuxController = ctr;
+          if (adapter case final LinuxWebViewAdapter linuxAdapter) {
+            linuxAdapter.attach(ctr);
+          }
         },
         onUrlChanged: (u) {
           final previousUrl = _currentUrl;
@@ -366,6 +425,17 @@ document.addEventListener('click', function(e) {
           : SafeArea(
               child: InAppWebView(
                 webViewEnvironment: webViewEnvironment,
+                initialUserScripts: _biliBridge == null
+                    ? null
+                    : UnmodifiableListView([
+                        UserScript(
+                          source: BiliBridge.shimScript,
+                          injectionTime:
+                              UserScriptInjectionTime.AT_DOCUMENT_START,
+                          forMainFrameOnly: true,
+                          contentWorld: ContentWorld.PAGE,
+                        ),
+                      ]),
                 initialSettings: InAppWebViewSettings(
                   clearCache: true,
                   javaScriptEnabled: true,
@@ -399,6 +469,9 @@ document.addEventListener('click', function(e) {
                         }
                       },
                     );
+                  if (_biliAdapter case final InAppWebViewAdapter adapter) {
+                    adapter.attach(controller);
+                  }
                 },
                 onProgressChanged: (controller, progress) {
                   _progress.value = progress / 100;

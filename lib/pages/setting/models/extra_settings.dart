@@ -30,6 +30,7 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/update.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/webview/bridge/bili_bridge_user_agent.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -94,6 +95,17 @@ List<SettingsModel> get extraSettings => [
     leading: Icon(Icons.open_in_browser),
     setKey: SettingBoxKey.openInBrowser,
     defaultVal: false,
+  ),
+  const SplitModel(
+    normalModel: NormalModel.split(
+      title: 'WebView App 容器（实验性）',
+      leading: Icon(Icons.web_asset),
+    ),
+    switchModel: SwitchModel.split(
+      setKey: SettingBoxKey.webViewAppContainer,
+      defaultVal: false,
+      onTap: _showWebViewAppContainerSettings,
+    ),
   ),
   NormalModel(
     title: '横向滑动阈值',
@@ -497,6 +509,44 @@ Future<void> _showReplyDelayDialog(
     setState();
     SmartDialog.showToast('重启生效');
   }
+}
+
+void _showWebViewAppContainerSettings(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      clipBehavior: Clip.hardEdge,
+      title: const Text('WebView App 容器'),
+      contentPadding: const EdgeInsets.only(top: 5, bottom: 12),
+      content: RadioGroup<BiliWebViewUaMode>(
+        groupValue: Pref.webViewAppContainerUa,
+        onChanged: (value) {
+          if (value != null) {
+            Get.back();
+            GStorage.setting.put(
+              SettingBoxKey.webViewAppContainerUa,
+              value.index,
+            );
+          }
+        },
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            RadioListTile<BiliWebViewUaMode>(
+              dense: true,
+              value: BiliWebViewUaMode.mobile,
+              title: Text('移动 App UA'),
+            ),
+            RadioListTile<BiliWebViewUaMode>(
+              dense: true,
+              value: BiliWebViewUaMode.desktop,
+              title: Text('桌面 UA + BiliApp'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 void _showProxyDialog(BuildContext context) {
